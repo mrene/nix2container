@@ -155,6 +155,14 @@ let
         exit $ret
       fi
     '';
+    # Exercises a deep nested-layer chain (foldImageLayers-style). Before
+    # the --layers-file flag this reliably overflowed argv / ARG_MAX at
+    # higher layer counts because buildImage concatenated all nested
+    # layer paths into a single space-joined positional arg list.
+    manyLayers = testScript {
+      image = examples.manyLayers;
+      pattern = "^marker 11$";
+    };
     # Non regression test for issue https://github.com/nlewo/nix2container/issues/186
     duplicated = let
       image = examples.duplicated;

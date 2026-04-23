@@ -17,4 +17,5 @@
   created = pkgs.callPackage ./created.nix { inherit nix2container; };
   metadata = pkgs.callPackage ./metadata.nix { inherit nix2container; };
   duplicated = pkgs.callPackage ./duplicated.nix { inherit nix2container; };
+  manyLayers = pkgs.callPackage ./many-layers.nix { inherit nix2container; };
 }
