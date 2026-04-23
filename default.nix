@@ -278,9 +278,12 @@ let
         ${toString (map (l: l + "/layers.json") layers)}
       set +x
     '';
-    nestedLayers = l.flatten (l.map (l: l.nestedLayers) layers) ++ layers;
-    out = l.traceIf debug ("buildLayer " + layersJSON + ": " + l.concatStringsSep " " nestedLayers) layersJSON;
-  in checked { inherit copyToRoot contents; } (out // {inherit nestedLayers;});
+    depth =
+      if layers == []
+      then 0
+      else 1 + l.foldl' l.max 0 (map (lyr: lyr.depth) layers);
+    out = l.traceIf debug ("buildLayer " + layersJSON) layersJSON;
+  in checked { inherit copyToRoot contents; } (out // { inherit layers depth; });
 
   # Create a nix database from all paths contained in the given closureGraphJson.
   # Also makes all these paths store roots to prevent them from being garbage collected.
@@ -380,8 +383,15 @@ let
       configFile = pkgs.writeText "config.json" (l.toJSON config);
       copyToRootList = l.toList (l.defaultTo [] (l.defaultTo contents copyToRoot));
 
-      nestedLayers = l.concatMap (l: l.nestedLayers) layers;
-      allLayers = nestedLayers ++ layers;
+      # Closure via builtins.genericClosure (canonical Nix fixed point — same primitive
+      # nixpkgs uses for lib.closePropagation). std::map-backed dedup, iterative worklist.
+      # Sort by depth so OCI parents appear before children regardless of operator BFS order.
+      allLayers = let
+        closure = builtins.genericClosure {
+          startSet = map (lyr: { key = lyr.outPath; value = lyr; }) layers;
+          operator = e: map (lyr: { key = lyr.outPath; value = lyr; }) e.value.layers;
+        };
+      in l.sort (a: b: a.depth < b.depth) (map (e: e.value) closure);
 
       nixDatabase = let
         ignore = [configFile]++allLayers;
@@ -441,7 +451,7 @@ let
         ${layerPaths}
         set +x
       '';
-      out = l.traceIf debug ("buildImage ${image}: " + l.concatMapStringsSep " " toString nestedLayers) image;
+      out = l.traceIf debug ("buildImage ${image}: " + l.concatMapStringsSep " " toString allLayers) image;
     in checked { inherit copyToRoot contents; } out;
 
     checked = { copyToRoot, contents }:
